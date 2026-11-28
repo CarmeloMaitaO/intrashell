@@ -1,13 +1,14 @@
+
 # IntraShell Binary Format (ISBF) — Specification
 
-## 0. Conformance
+## {0} 0. Conformance
 
 ISBF readers and writers MUST accept all previous major versions of this
 specification, and MUST reject any message declaring a future major version.
 This policy prevents data corruption caused by reading documents whose wire
 format the implementation does not understand.
 
-## 1. Overview
+## {1} 1. Overview
 
 The IntraShell Binary Format (ISBF) is a self-describing, schema-driven,
 block-level metaformat optimized for block allocation and concurrent I/O. It
@@ -35,7 +36,7 @@ Bitfields are the one exception: because their subfields share a limb,
 extracting a subfield requires a mask-and-shift. Every other built-in data
 type is directly readable in place (see Section 10.6 for details).
 
-### 1.1 Document structure
+### {1.1} 1.1 Document structure
 
 - Sections 2–5 define the wire format, three-tier class model, ID pools, and
   constant IDs common to all ISBF messages.
@@ -46,7 +47,7 @@ type is directly readable in place (see Section 10.6 for details).
 - Sections 8–9 define error handling and security considerations.
 - Section 10 records design rationale and scope notes.
 
-## 2. Terminology
+## {2} 2. Terminology
 
 - **ISBF dialect**: a binary format defined using a `dialect` object
   (`0x0001`). A dialect specifies the structural types, field ordering, and
@@ -101,26 +102,290 @@ type is directly readable in place (see Section 10.6 for details).
 - **Zero-copy access**: reading a field's value directly from the underlying
   buffer, without deserialization or copies.
 
-## 3. Endianness
+## {3} 3. The Limb
 
-ISBF uses little-endian byte order unconditionally. This applies to:
+A limb is the minimum addressable unit of the ISBF, and it's the structure that
+wraps any information within a message. It is composed of 2 bytes or 16 bits,
+and it's purpose is to enforce padding on the contained information without
+major overhead.
 
-- Magic bytes (interpreted as a `uint32`)
-- IDs (`uint16`)
-- Numeric fields of all widths
-- Floating-point fields (IEEE 754)
-- Bitfield container limbs
-- Boolean values
+In order to know how many limbs are needed to wrap any amount of bytes, it is
+necessary to calculate the ceiling of the coeffient of the amount of bytes
+divided by 2, or `limbs = ceil(bytes / 2)`. In consequence, one can also
+calculate how many bytes do occupy a certain amount of limbs by multiplying them
+by 2, or `bytes = limbs * 2`.
 
-### 3.1 Bit ordering inside bitfields
+A single field may be composed of multiple limbs, and may also subdivide them to
+hold individual pieces of the data that composes it, which will be called its
+sections.
 
-Subfields within a bitfield are packed starting from the least-significant bit
-of the first limb: the first declared subfield occupies bits `[0..N-1]` of
-limb 1, the next occupies bits `[N..M-1]`, and so on. A subfield that does
-not fit in the remaining bits of a limb continues at bit 0 of the next limb.
-Each subfield has a bit-width of `1`–`15` bits, and the bitfield's limb count
-is `ceil(sum(subfield widths) / 16)`; trailing bits in the final limb are
-implicit zero padding.
+### {3.1} 3.1 Endianness
+
+All limbs will be encoded in little-endian byte order unless they compose the
+payload of a:
+
+- Container data field `container` section (see [section 4.2.2][4.2.2]).
+- Bitfield structural field subfield (see [section 4.3.1][4.3.1]).
+
+## {4} 4. Field classes
+
+All fields within the ISBF are fixed size. In this sense, their binary layout
+and the amount of limbs they occupy once a dialect is set doesn't change, no
+matter how different end up being the information they will contain once
+instanced as messages, it will always remain the same. In consequence, one could
+also call any ISBF field as a slot, given that it is ignorant of whether the
+contained information fully occupies it or not, it is simply a container of a
+given size for it.
+
+The fields supported by the ISBF can be classified based on their abstraction
+level and variability of their size, for which the following classes are
+derived:
+
+### {4.1} 4.1 Marker fields
+
+| **Section** |   ID  |
+| :--------:  | :---: |
+| **Limbs**   |   1   |
+
+marker fields are constants that the ISBF uses to signal specific sections or
+states of the file, and they always occupy a single limb, which happens to be
+their ID.
+
+#### {4.1.1} 4.1.1 Padding
+
+The padding marker is used to signal that there is no information in the section
+of the message that is being read, and its ID is `0x0000`.
+
+If the padding marker is found on the position of the ID of an structural
+field, it means that the whole field is free and can be skipped while parsing,
+or used when writing.
+
+#### {4.1.2} 4.1.2 File termination
+
+The file termination marker is used to signal the end of the file, no matter the
+reported filesize by the operating system. Once found, parsing stops, and its
+ID is `0xFFFF`.
+
+#### {4.1.3} 4.1.3 Write in Progress (WIP)
+
+The WIP marker is used to signal that the specific structural field is being
+updated in the moment, and has as purpose to coordinate multiple writers and to
+signal a potential message corruption in the case of a freshly opened message.
+Its ID is `0xFFFE`
+
+### {4.2} 4.2 Data fields
+
+Data fields contain the actual numerical, boolean, binary and textual data of
+the message, and, depending on their structure, they can be subclassied in
+atomic and container data classes.
+
+#### {4.2.1} 4.2.1 Atomic data fields
+
+| **Section** | Value |
+| :--------:  | :---: |
+| **Limbs**   | Fixed |
+
+Atomic data fields contain numerical and boolean values, as their size is fixed
+and every limb that composes them is used.
+
+#### {4.2.2} 4.2.2 Container data fields
+
+| **Section** |  Used Size | Container |
+| :--------:  | :--------: | :-------: |
+| **Limbs**   |      2     |    Fixed  |
+
+Container data fields store BLOBs and text in a fixed amount of limbs, which
+may not be fully used, so in order to know how many limbs of the container
+section are actually used, a single used sized section, that contains an integer
+with the amount of limbs of the container that are actually used, whose sign
+indicates whether the last limb is fully used or only its first byte: positive
+for a full limb, negative for half the limb.
+
+### {4.3} 4.3 Structural fields
+
+Structural fields contain other fields, may them be marker fields or data fields,
+and they are the ones that will be used by the user to describe and use their own
+dialects of the ISBF.
+
+#### {4.3.1} 4.3.1 Bitfields
+
+| **Section** | Subfield N | Subfield N+M |
+| :--------:  | :--------: | :----------: |
+| **Limbs**   |    Fixed   |     Fixed    |
+
+Bitfields contain a series of natural numbers of different bit sizes inside a
+fixed amount of limbs.
+
+Each of these natural numbers will be called a subfield, and they will contain
+different amounts of bits, which will be encoded in little-endian byte order,
+and placed from the least significant bit (LSB) of the first limb after the ID,
+to the most significant bit (MSB) of the last limb.
+
+The total size in limbs of a bitfield is calculated with the following formula:
+`limbs = 1 + ceil(sum(subfields) / 8)`.
+
+#### {4.3.2} 4.3.2 Objects
+
+| **Section** |   ID   | Subfield N | Subfield N+M |
+| :--------:  | :----: | :--------: | :----------: |
+| **Limbs**   |    1   |    Fixed   |     Fixed    |
+
+Objects contain both data fields and structural fields within them as their
+subfields, and are the basic instanceable unit by a dialect. The amount of
+subfields they can contain is limited to 10, so in order to expand beyond this
+limit, nesting objects is necessary.
+
+Each subfield may vary in size and structure at the definition of the object,
+but their ordering remain constant in the object, and the sum of it's sizes
+plus 1 becomes the total object size, which can be expressed as
+`limbs = 1 + sum(subfields)`.
+
+#### {4.3.3} 4.3.3 Variants
+
+| **Section** |    Object A, B or C  |
+| :--------:  | :------------------: |
+| **Limbs**   |         Fixed        |
+
+A variant is used inside a dialect definition to allow a selection of potential
+objects to occupy a given slot. In order to do this, it calculates the size
+of every allowed object and selects the biggest as its own size, so it can fit
+any of the smaller ones without problems, while also allowing the biggest to
+be used.
+
+In practice, a variant is simply a way to create a generic slot that can fit any
+of the possible cases, which are limited to 10. In order to extend the list of
+supported objects, a variant can include in their list another variant, so the
+size of the children becomes one of the sizes to compare against its siblings.
+This also means that its size can be written as the result of the following
+expression: `limbs = max(object size A, object size B, object size C)` or, in
+the case of nested variants:
+`limbs = max(variant size A, object size B, variant size C)`.
+
+#### {4.3.4} 4.3.4 Arrays
+
+| **Section** |   ID   |   Size   |    Objects or Variants    |
+| :--------:  | :----: | :------: | :-----------------------: |
+|  **Limbs**  |    1   |     2    | Element size * array size |
+
+Arrays serve as a way to contain multiple elements of the same type inside a
+single slot, by creating a slot big enough to contain the specified number of
+instances and subdividing it to place one after the other. In this sense, an
+array size can be obtained from multiplying the size of a single element by the
+number of supported instances of the array, plus its metadata size, which could
+be written as `limbs = 3 + (element size * array size)`.
+
+Given that arrays use 2 limbs to hold the integer for the number of elements
+they contain, they are able to hold a total of 2^31^ elements inside them
+(`int32`). Of course, supporting a certain amount of elements doesn't mean that
+all of them will be instanced, so the specified size marks how many elements
+are instanced within the slots, in a sequential manner.
+
+## {5} 5. ID pools and dialects
+
+Fields of any class need to be identified by an ID which is set in the dialect
+definition, but if multiple dialects where to coexist with their IDs inside the
+same collection of IDs, collision would be inevitable, so ID pools are employed:
+dedicated structures to keep the IDs associated to a certain dialect separated
+from each other.
+
+Pools may be built with any data structure that allows to separate the IDs of
+each dialect so both can have the same without collision, but one way to model
+them is to have a hash table of dialect magic bytes, whose value is the
+reference to another hash table with its IDs and their semantic trees.
+
+### {5.1} 5.1 The dialect object and pool
+
+To declare a new dialect of the ISBF, a `dialect` object is used, which is
+defined by the built in 
+
+## {6} 6. Main binary structure
+
+## {7} 7. Textual representation (ISTF)
+
+To textually represent a ISBF dialect, the following form is used:
+
+```isft
+# Comment
+name: "Name of the dialect"
+version: 1 # version of the dialect
+<data field class> <ID> "<name>" # the name ends up as an ISBF comment for name
+  <constraint>: <constraint value>
+  <constraint>: <constraint value>
+<structural field class> <ID> "<name>"
+  fields: [
+    <ID>
+    <ID>
+  ]
+<structural field class> <ID> "<name>"
+  <property>: <value>
+  <property>: [
+    <value>
+    <value>
+  ]
+comment <ID>
+  label: "description of the ID"
+```
+
+example:
+
+```isft
+name: "example dialect"
+version: 1
+int8 2 "number"
+  min: 0
+  max: 10
+natural 3 "arb number"
+  limbs: 3
+  parity: 0 # doesn't matter
+string 4 "text"
+  limbs: 64 # 128 bytes
+blob 5 "binary"
+  limbs: 128 # 256 bytes
+bitfield 6 "bytes"
+  widths: [
+    8
+    8
+  ] # 1 limb
+object 7 "bloated"
+  main: true
+  fields: [
+    2
+    3
+    4
+    5
+    6
+  ] # 1 + 1 + 3 + 64 + 128 + 1 = 197 limbs = 394 bytes
+object 8 "lean"
+  fields: [
+    5
+  ] # 1 + 128 = 129 limbs = 258 bytes
+variant 9 "indecisive"
+  allowed: [
+    7
+    8
+  ] # 7 > 8 -> limbs = 197
+array 10 "list of 197 limbs slots"
+  type: 9
+  size: 10 # limbs = 1 + (197 limbs * 10) = 1971
+```
+
+## {8} 8. Examples
+
+### {8.1} 8.1. Single record file
+
+### {8.2} 8.2. Multi record file
+
+### {8.3} 8.3. Communication protocol
+
+### {8.4} 8.4. Columnar store
+
+### {8.5} 8.5. Row store
+
+## {9} 9. Error handling and trace events
+
+## {10} 10. Security
+
+## {11} 11. Notes
 
 ### 3.2 Interpreting the magic bytes
 
@@ -180,154 +445,6 @@ Because of this placement rule, if a `dialect` object is present in a
 message, its ID (`0x0001`) is guaranteed to appear in either the **first** or
 **second** limb of the data section and can be read directly from there.
 
-## 5. Field classes, ID pools, and constants
-
-### 5.1 Three-tier classification of field classes
-
-ISBF classifies field classes into three tiers:
-
-1. **Structural classes** (define layout, ordering, branching, or collections;
-   may be declared in a dialect):
-   - **Objects**
-   - **Bitfields**
-   - **Variants**
-   - **Arrays**
-2. **Data classes** (built into the ISBF parser; carry leaf values and
-   length/constraint metadata; cannot be user-defined as new classes in a
-   dialect):
-   - **Atomic fields**
-   - **Container fields**
-3. **Marker classes** (built-in constant ID limbs with no payload; each
-   marker is simply its ID limb and nothing more):
-   - **Padding/skip** (`0x0000`)
-   - **Write in Progress (WIP)** (`0xFFFE`)
-   - **File termination** (`0xFFFF`)
-
-### 5.2 Constant IDs and the two ID pools
-
-Across the format, **constant IDs** are shared by both ID pools:
-
-- `0x0000`: **Padding/skip** (marker)
-- `0x0001`: **`dialect` object** (built-in schema object)
-- `0xFFFE`: **Write in Progress (WIP)** (marker)
-- `0xFFFF`: **File termination** (marker)
-
-There are **two ID pools**, each using the ID range `0x0002`–`0xFFFD` alongside
-the shared constant IDs above:
-
-- **`Definition` pool**: the built-in schema pool for the `dialect` object
-  (`0x0001`). It contains the structural definition objects, comment object,
-  and built-in constraint objects used inside a `dialect` object so the
-  parser can read it and build a runtime `Dialect` pool.
-- **`Dialect` pool**: the runtime ID pool for a specific dialect, constructed
-  from that dialect's `dialect` object definitions, containing the structural
-  types and constraint objects defined for that dialect. Each
-  definition/constraint entry carries a `type_id` (`0x0002`–`0xFFFD`)
-  assigning its ID in the `Dialect` pool, and member field references resolve
-  against the `Dialect` pool rather than the `Definition` pool—so `Dialect`
-  pool IDs are independent of `Definition` pool IDs (`0x0002`–`0x0016`) and do
-  not collide even if numerically equal.
-
-### 5.3 ID emission rule
-
-**Only Structural and Marker classes carry their ID limb**:
-
-- **Structural classes (Objects, Bitfields, Variants, Arrays)** carry their
-  ID limb—including the containing Object's ID, nested Structural fields
-  inside an Object, Array element slots, and the active Variant alternative
-  ID.
-- **Data classes (Atomic and Container)** omit their ID limbs inside Objects;
-  their type, ordering, and constraints come from the schema.
-- **Marker classes** consist solely of their 1-limb ID (`0x0000`, `0xFFFE`, or
-  `0xFFFF`) and nothing more.
-
-Three format rules apply across messages:
-
-> **Fixed-size default.** The ONLY construct in ISBF that is not fixed-size is
-> a flexible-size array placed as the **last field of a main object**
-> (`is_main = true`). Everything else—including arbitrary-length numbers,
-> their constraints, containers, and fixed-size definition arrays—is
-> fixed-size and zero-padded.
-
-> **Main object rule.** A dialect MUST declare at least one `is_main = true`
-> object and MAY declare multiple `is_main = true` objects. A data section
-> carries a main object (or a `dialect` object `0x0001` as the main object
-> itself). If a data message's root object is not a main object
-> (`is_main = false`), the parser MUST reject it with an error.
-
-> **Structural containment rules.**
-> 1. Only **Objects** can contain **Data classes** (Atomic, Container).
->    Objects may also contain nested **Structural classes** (Objects,
->    Bitfields, Variants, Arrays).
-> 2. **Variants** can only reference **Objects** or compose other **Variants**
->    (whose leaves are **Objects**). Data classes are never referenced
->    directly by a variant; single-value cases are wrapped in a single-field
->    Object.
-> 3. **Arrays** can only contain **Objects** or **Variants**.
-> 4. **Bitfields** only define an ordered list of subfield sizes (`1`–`15`
->    bits each).
-
-### 5.4 Marker classes (constant ID limbs only)
-
-- **Padding/skip (`0x0000`)**: a single zeroed limb (`0x0000`) used in empty
-  slots or skipped positions. A parser encountering `0x0000` at an ID
-  position can skip past the empty slot.
-- **Write in Progress / WIP (`0xFFFE`)**: a single `0xFFFE` limb marking a
-  slot or element currently undergoing a write/modification.
-  - *Creation or append (strictly sequential)*: (1) locate `0xFFFF`, (2)
-    allocate space for the new element plus a new `0xFFFF`, (3) write the new
-    `0xFFFF` at the new end, (4) change the previous `0xFFFF` to WIP
-    (`0xFFFE`), (5) write the element data, (6) replace the WIP ID with the
-    element's real ID.
-  - *Modification*: (1) set the target ID to WIP (`0xFFFE`), (2) perform the
-    modification, (3) restore the real ID.
-- **File termination (`0xFFFF`)**: a single `0xFFFF` limb marking the end of
-  valid message data so a parser does not read uninitialized trailing space.
-
-### 5.5 Data classes (no ID limb inside objects)
-
-Data classes are built into the ISBF parser and cannot be declared as new
-user classes in a dialect. They omit ID limbs inside objects.
-
-- **Atomic fields**: fixed limb count determined by the built-in data type
-  and constraint definition (no length prefix). Supports zero-copy access.
-- **Container fields**: fixed-slot data (`max_limbs` required in the
-  constraint definition) prefixed with a `Size` section measured in **limbs**
-  (`int64`, 4 limbs). The magnitude (`abs(size)`) gives the number of used
-  value limbs within the fixed `max_limbs` slot; the sign indicates whether
-  the last used limb is completely used (`size >= 0`: both bytes used) or
-  partially used (`size < 0`: only the first byte of the last limb is used,
-  second byte is padding). `size == 0` means empty (`0` limbs). If
-  `abs(size) > max_limbs`, emit `0x11`. Supports zero-copy access to the
-  active slice.
-
-### 5.6 Structural classes (carry ID limbs)
-
-- **Bitfields**: fixed-size limb container (`ceil(sum(subfield widths) / 16)`
-  limbs, trailing bits zero-padded) defined solely as an ordered list of
-  subfield bit-widths (`1`–`15` bits each, up to 16 subfields). Each subfield
-  is extracted as an unsigned value via mask-and-shift (not zero-copy).
-- **Objects**: ordered container of member fields (up to 10 fields; use
-  nested objects for composition beyond 10). Carries its own ID limb. Member
-  fields of Data classes (Atomic/Container) omit ID limbs; member fields of
-  Structural classes (Object/Bitfield/Variant/Array) carry their ID limbs.
-  Member fields of Atomic or Container class are zero-copy accessible at
-  fixed offsets.
-- **Variants**: selects one allowed **Object** type from a list declared in
-  the dialect (up to 10 entries; variants may also compose other variants).
-  Carries the chosen concrete Object's ID as its ID limb, followed by that
-  Object's payload, padded to the largest allowed Object's slot size.
-- **Arrays**: holds elements of a single declared **Object** or **Variant**
-  type. Carries its own ID limb and a `uint64` (4-limb) element count
-  (`Size`), and each element carries its own ID limb (enabling per-element
-  WIP tracking).
-  - **Flexible-size**: allowed **only** when the array is the **last field**
-    of an `is_main = true` Object. Grows/shrinks sequentially at the end of
-    the message up to `max_elements`.
-  - **Fixed-size**: in **all other positions** (earlier in a `main` object,
-    inside an `is_main = false` object, nested in a sub-object, or inside a
-    variant). Pre-allocated to `max_elements` slots with unused slots padded
-    by `0x0000`.
 
 ## 6. The `Definition` pool
 
@@ -683,3 +800,36 @@ deserialization. Bitfields require bit-masking and shifting to extract
 subfields as naturals, and flexible trailing arrays on `is_main = true`
 objects can shift offsets on append/shrink, so callers holding references
 across mutations should re-resolve after writes.
+
+[0]: #0
+[1]: #1
+[1.1]: #1.1
+[2]: #2
+[3]: #3
+[3.1]: #3.1
+[4]: #4
+[4.1]: #4.1
+[4.1.1]: #4.1.1
+[4.1.2]: #4.1.2
+[4.1.3]: #4.1.3
+[4.2]: #4.2
+[4.2.1]: #4.2.1
+[4.2.2]: #4.2.2
+[4.3]: #4.3
+[4.3.1]: #4.3.1
+[4.3.1]: #4.3.2
+[4.3.1]: #4.3.3
+[4.3.1]: #4.3.4
+[5]: #5
+[5.1]: #5.1
+[6]: #6
+[7]: #7
+[8]: #8
+[8.1]: #8.1
+[8.2]: #8.2
+[8.3]: #8.3
+[8.4]: #8.4
+[8.5]: #8.5
+[9]: #9
+[10]: #10
+[11]: #11
