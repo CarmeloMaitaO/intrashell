@@ -226,6 +226,13 @@ ismk: {
   tooltip: "Deployment container. Configurable via compile-time flags as microkernel (servers as separate processes), unikernel (servers embedded in the kernel binary), or monolithic (mixed). The Intrashell ABI, ISBF wire format, and boot tiers are identical across all three deployments — only the transport mechanism changes."
 }
 
+isce: {
+  label: "IntraShell Cognitive Engine (ISCE)"
+  class: future
+  tooltip: "Simulates the behaviour of a prosencephalon, and with the ISCL
+  simules a full CNS."
+}
+
 language -> standard.format: "Understands"
 language -> standard.intrashell: "Makes calls to"
 language -> isct.isir: "Compiles to"
@@ -244,3 +251,5 @@ isct.isir -> standard.format: "Serializes to"
 
 ismk -> standard: "Uses as API and IPC"
 ismk -> isct: "Embeds"
+
+isce -> standard: "Uses as rhombencephalon, mesencephalon and spinal cord"
