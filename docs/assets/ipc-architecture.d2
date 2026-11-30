@@ -10,6 +10,7 @@ classes: {
     }
   }
 }
+
 vars: {
   d2-legend: {
     present: {
@@ -27,9 +28,9 @@ vars: {
 }
 
 standard: {
-  label: "IntraShell Compatibility Layer\n(ISCL)"
+  label: "IntraShell Compatibility Layer\\n(ISCL)"
   intrashell: {
-    label: "Intrashell\n(interface)"
+    label: "Intrashell\\n(ABI & IPC Interface)"
     tooltip: "Single ABI entry point. Clients construct ISBF messages and send them through this interface; they never call standard library components directly. In ISMK mode this is a kernel-internal capability-checked dispatcher; in host mode it is a syscall shim."
   }
   std: {
@@ -47,7 +48,7 @@ standard: {
       tooltip: "Display -> Window API with nested inner displays. Handles audio and HID input per window; manages HID, display, and audio drivers."
     }
     isns: {
-      label: "Bus device Server"
+      label: "Bus Device Server"
       class: future
       tooltip: "Device + Protocol + payload API. Acts as both proxy and server: relays outgoing messages and allows polling for incoming ones. Manages NIC and I2C/SPI/UART/GPIO drivers."
     }
@@ -66,15 +67,15 @@ standard: {
     ispm -> iscs: "Uses"
   }
   format: {
-    label: "Binary format\n(ISBF)"
-    tooltip: "16-bit aligned container. Every field is composed of 16-bit limbs. All three ISED dialects are serialized into ISBF documents; IPC messages are ISBF documents; the Page Store's on-disk format is ISBF."
+    label: "Binary Format\\n(ISBF)"
+    tooltip: "16-bit aligned container. Every field is composed of 16-bit limbs. ISIR modules, all three ISED dialects, IPC messages, and Page Store on-disk structures are serialized into ISBF documents."
   }
-  std.isps -> format: "Uses as binary format"
+  std.isps -> format: "Uses as storage format"
   intrashell -> format: "Uses for message passing"
 }
 
 api: {
-  label: "OS API/IPC"
+  label: "OS API / IPC"
   class: independent
   tooltip: "Used only in host deployment. In ISMK deployment, the ISCL servers realize this interface internally; the api node is not used."
 }
@@ -91,10 +92,10 @@ language: {
 modules: {
   label: "Modules"
   dynamic: {
-    label: "Dynamic libraries\n(DLLs, SOs, DYNLIBs)"
+    label: "Dynamic libraries\\n(DLLs, SOs, DYNLIBs)"
   }
   vm: {
-    label: "Virtual machines\n(ISED reference interpreters)"
+    label: "Virtual machines\\n(ISED reference interpreters)"
     style: {
       stroke-dash: 5
     }
@@ -103,40 +104,40 @@ modules: {
 }
 
 isct: {
-  label: "IntraShell Compiler Toolchain\n(ISCT)"
+  label: "IntraShell Compiler Toolchain\\n(ISCT)"
   class: future
   tooltip: "Sea-of-Nodes core -> execution-paradigm fork -> ISED dialect -> 1:N template transpilation to targets. OS abstraction is provided by embedding the ISCL. The 1:N model is a deterministic template expander (Tier 1), with an optional M:1 peephole tier (Tier 2) per target."
 
   isir: {
-    label: "IntraShell Intermediate Representation\n(ISIR)\n(SoN -> SCF/CFG IR)"
+    label: "IntraShell Intermediate Representation\\n(ISIR)\\n(SoN -> SCF/CFG IR)"
     class: future
     tooltip: "Execution-model-independent Sea-of-Nodes IR. After optimization, the pipeline forks: CFG lowering for ISED-Register; SCF lowering for ISED-Stack and ISED-Grid."
   }
 
   ispt: {
-    label: "ISCT Packaging Tools\n(Generates MSIs, AABs, JARs, etc...)"
+    label: "ISCT Packaging Tools\\n(Generates MSIs, AABs, JARs, etc...)"
     class: future
   }
 
   ised: {
-    label: "IntraShell Execution Dialects (ISED)\n(16-format taxonomy per dialect)"
+    label: "IntraShell Execution Dialects (ISED)\\n(16-format taxonomy per dialect)"
     class: future
     tooltip: "All three dialects share the same byte-0 scheme: [format:4][opcode_hi:4], followed by [opcode_lo:8] or per-format payload. Every instruction is 16-bit aligned. Each dialect is BOTH an executable VM AND a template transpilation source (1:N) for its target family. Semantic fusion is applied at the ISED level so the backend is a template expander, not a compiler."
 
     register: {
-      label: "ISED-Register\n(Register machine VM)"
+      label: "ISED-Register\\n(Register machine VM)"
       class: future
       tooltip: "Register VM: 32 5-bit registers (compact) / up to 256 8-bit registers (general), plus a hidden flags register written by CMP and read by BR. Formats: 0x0-0x1 compact (2 bytes); 0x2-0xB general (4-10 bytes); 0xC-0xD reserved; 0xE extensions (SIMD, atomics, crypto, target intrinsics); 0xF system/debug. Instruction lengths: 2, 4, 6, 8, 10 bytes. Semantic fusion (ADD_LT, LOAD_OFFSET, VFMADD, ...) is chosen at ISED level; the transpiler is a 1:N template expander with an optional M:1 peephole tier."
     }
 
     stack: {
-      label: "ISED-Stack\n(Stack machine VM with locals)"
+      label: "ISED-Stack\\n(Stack machine VM with locals)"
       class: future
       tooltip: "WASM-targeting stack machine with locals, globals, linear memory, and tables. No registers. Formats: 0x0-0x9 compute (2-10 bytes); 0xA compact fused (PROVISIONAL flex slot — may be reassigned to a new format in a future major version, at which point 0xA bytecode transcodes to the replacement); 0xB SIMD; 0xC bulk memory; 0xD reference types; 0xE GC (specified v2, implemented v3); 0xF system/globals header. Semantic fusion (~40 ops, e.g. local.get_add_const) makes ISED-Stack bytecode ~30-40% smaller than equivalent WASM."
     }
 
     grid: {
-      label: "ISED-Grid\n(SIMT grid machine VM)"
+      label: "ISED-Grid\\n(SIMT grid machine VM)"
       class: future
       tooltip: "SIMT (scalar per work-item) VM: 8-bit registers (256 per work-item), 6 explicit storage classes (Global, Local, Private, Constant, PushConstant, Image), and a kernel header that declares the execution mode. Formats: 0x0-0xB compute (4-16 bytes); 0xC image/texture (graphics, v2); 0xD tensor/MMA (v2); 0xE ray tracing (reserved v3); 0xF system + kernel header (EntryPoint, ExecutionMode, WorkgroupSize, BuiltinDeclaration). One dialect serves compute kernels, graphics shaders, and tensor operations; the execution mode in the kernel header selects the target framework."
     }
@@ -150,7 +151,7 @@ isct: {
     label: "Targets"
     class: future
     stack: {
-      label: "Stack machines\n(WASM-family only)"
+      label: "Stack VMs\\n(WASM, JVM, CLR)"
       class: future
       wasm: {
         label: "WASM"
@@ -229,27 +230,79 @@ ismk: {
 isce: {
   label: "IntraShell Cognitive Engine (ISCE)"
   class: future
-  tooltip: "Simulates the behaviour of a prosencephalon, and with the ISCL
-  simules a full CNS."
+  tooltip: "Simulates the behaviour of a prosencephalon (goals, world model, force_override arbitration), while ISCL acts as the rhombencephalon, mesencephalon, and spinal cord (autonomous reflexes, drivers, and I/O)."
+  "Current State": {
+    class: future
+    "Senses": {
+      class: future
+      "Interoception": {
+        class: future
+      }
+      "Exteroception": {
+        class: future
+      }
+      "Proprioception": {
+        class: future
+      }
+    }
+    "Needs": {
+      class: future
+      tooltip: "Homeostatic drives and urgency/valence states fed by ISCL interrupts"
+    }
+    "Emotions": {
+      class: future
+    }
+    "Current Capabilities": {
+      class: future
+      "ISCL Reported Capabilities": {
+        class: future
+      }
+      "Skills": {
+        class: future
+      }
+    }
+    "Working Memory\\n(Tasks, Data)": {
+      class: future
+    }
+    "Projections": {
+      class: future
+      tooltip: "Projected future states and risk evaluations based on current state"
+    }
+  }
+  "Cortex": {
+    class: future
+    tooltip: "Evaluates Current State and Projections; issues high-level objectives, gating masks, and scoped force_override orders to ISCL"
+  }
+  "Cortex" -> "Current State": "Reads & evaluates"
+  "Cortex" -> "Current State"."Current Capabilities"."ISCL Reported Capabilities": "Queries"
+  "Cortex" -> "Current State"."Current Capabilities"."Skills": "Invokes"
+  "Cortex" -> "Current State"."Working Memory\\n(Tasks, Data)": "Updates"
+  "Cortex" -> "Current State"."Projections": "Simulates"
 }
 
+# Language & Module ABI / Registry relationships
 language -> standard.format: "Understands"
-language -> standard.intrashell: "Makes calls to"
+language -> standard.intrashell: "Calls via ABI"
 language -> isct.isir: "Compiles to"
 
+language.procedures -> standard.intrashell: "Registers endpoints"
+modules.dynamic -> standard.intrashell: "Registers & calls via ABI"
+modules.vm -> standard.intrashell: "Registers & calls via ABI"
+modules.vm -> isct.ised: "Implements"
+
+# ISCL internal & host relay
 standard.intrashell -> standard.std -> api: "Dispatches / Relays"
 
-standard.intrashell -> language.procedures: "Links to the registry"
-standard.intrashell -> modules.dynamic: "Links to the registry"
-standard.intrashell -> modules.vm: "Links to the registry"
-
-modules.dynamic -> standard.intrashell: "Makes calls to"
-modules.vm -> standard.intrashell: "Makes calls to"
-modules.vm -> isct.ised: "Implements"
+# Compiler & Serialization relationships
 isct -> standard: "Embeds"
-isct.isir -> standard.format: "Serializes to"
+isct.isir -> standard.format: "Serializes IR to"
+isct.ised -> standard.format: "Serializes bytecode to"
 
-ismk -> standard: "Uses as API and IPC"
+# Microkernel relationships
+ismk -> standard: "Uses as ABI and IPC"
 ismk -> isct: "Embeds"
 
-isce -> standard: "Uses as rhombencephalon, mesencephalon and spinal cord"
+# ISCE <-> ISCL Bidirectional Neuro-Control Loop
+standard.intrashell -> isce."Current State"."Senses": "Compressed sensory telemetry"
+standard.intrashell -> isce."Current State"."Needs": "Valence / urgency & reflex preemption interrupts"
+standard.intrashell -> isce."Current State"."Current Capabilities"."ISCL Reported Capabilities": "Publishes available drivers/servers"
