@@ -112,6 +112,19 @@ isct: {
     label: "IntraShell Intermediate Representation\\n(ISIR)\\n(SoN -> SCF/CFG IR)"
     class: future
     tooltip: "Execution-model-independent Sea-of-Nodes IR. After optimization, the pipeline forks: CFG lowering for ISED-Register; SCF lowering for ISED-Stack and ISED-Grid."
+    son: {
+      label: "Sea of Nodes"
+      class: future
+    }
+    scf: {
+      label: "Structured Control Flow Graph"
+      class: future
+    }
+    cfg: {
+      label: "Control Flow Graph"
+    }
+    son -> scf
+    son -> cfg
   }
 
   ispt: {
@@ -133,7 +146,7 @@ isct: {
     stack: {
       label: "ISED-Stack\\n(Stack machine VM with locals)"
       class: future
-      tooltip: "WASM-targeting stack machine with locals, globals, linear memory, and tables. No registers. Formats: 0x0-0x9 compute (2-10 bytes); 0xA compact fused (PROVISIONAL flex slot — may be reassigned to a new format in a future major version, at which point 0xA bytecode transcodes to the replacement); 0xB SIMD; 0xC bulk memory; 0xD reference types; 0xE GC (specified v2, implemented v3); 0xF system/globals header. Semantic fusion (~40 ops, e.g. local.get_add_const) makes ISED-Stack bytecode ~30-40% smaller than equivalent WASM."
+      tooltip: "Stack machine with locals, globals, linear memory, and tables. No registers. Formats: 0x0-0x9 compute (2-10 bytes); 0xA compact fused (PROVISIONAL flex slot — may be reassigned to a new format in a future major version, at which point 0xA bytecode transcodes to the replacement); 0xB SIMD; 0xC bulk memory; 0xD reference types; 0xE GC (specified v2, implemented v3); 0xF system/globals header. Semantic fusion (~40 ops, e.g. local.get_add_const) makes ISED-Stack bytecode ~30-40% smaller than equivalent WASM."
     }
 
     grid: {
@@ -143,15 +156,15 @@ isct: {
     }
   }
 
-  isir -> ised.stack: "SCF lowering"
-  isir -> ised.register: "CFG lowering"
-  isir -> ised.grid: "SCF lowering"
+  isir.scf -> ised.stack: "Translates graph to VM bytecode"
+  isir.cfg -> ised.register: "Translates graph to VM bytecode"
+  isir.scf -> ised.grid: "Translates graph to VM bytecode"
 
   targets: {
     label: "Targets"
     class: future
     stack: {
-      label: "Stack VMs\\n(WASM, JVM, CLR)"
+      label: "Stack VMs"
       class: future
       wasm: {
         label: "WASM"
@@ -226,60 +239,6 @@ ismk: {
   class: future
   tooltip: "Deployment container. Configurable via compile-time flags as microkernel (servers as separate processes), unikernel (servers embedded in the kernel binary), or monolithic (mixed). The Intrashell ABI, ISBF wire format, and boot tiers are identical across all three deployments — only the transport mechanism changes."
 }
-
-isce: {
-  label: "IntraShell Cognitive Engine (ISCE)"
-  class: future
-  tooltip: "Simulates the behaviour of a prosencephalon (goals, world model, force_override arbitration), while ISCL acts as the rhombencephalon, mesencephalon, and spinal cord (autonomous reflexes, drivers, and I/O)."
-  "Current State": {
-    class: future
-    "Senses": {
-      class: future
-      "Interoception": {
-        class: future
-      }
-      "Exteroception": {
-        class: future
-      }
-      "Proprioception": {
-        class: future
-      }
-    }
-    "Needs": {
-      class: future
-      tooltip: "Homeostatic drives and urgency/valence states fed by ISCL interrupts"
-    }
-    "Emotions": {
-      class: future
-    }
-    "Current Capabilities": {
-      class: future
-      "ISCL Reported Capabilities": {
-        class: future
-      }
-      "Skills": {
-        class: future
-      }
-    }
-    "Working Memory\\n(Tasks, Data)": {
-      class: future
-    }
-    "Projections": {
-      class: future
-      tooltip: "Projected future states and risk evaluations based on current state"
-    }
-  }
-  "Cortex": {
-    class: future
-    tooltip: "Evaluates Current State and Projections; issues high-level objectives, gating masks, and scoped force_override orders to ISCL"
-  }
-  "Cortex" -> "Current State": "Reads & evaluates"
-  "Cortex" -> "Current State"."Current Capabilities"."ISCL Reported Capabilities": "Queries"
-  "Cortex" -> "Current State"."Current Capabilities"."Skills": "Invokes"
-  "Cortex" -> "Current State"."Working Memory\\n(Tasks, Data)": "Updates"
-  "Cortex" -> "Current State"."Projections": "Simulates"
-}
-
 # Language & Module ABI / Registry relationships
 language -> standard.format: "Understands"
 language -> standard.intrashell: "Calls via ABI"
@@ -301,8 +260,3 @@ isct.ised -> standard.format: "Serializes bytecode to"
 # Microkernel relationships
 ismk -> standard: "Uses as ABI and IPC"
 ismk -> isct: "Embeds"
-
-# ISCE <-> ISCL Bidirectional Neuro-Control Loop
-standard.intrashell -> isce."Current State"."Senses": "Compressed sensory telemetry"
-standard.intrashell -> isce."Current State"."Needs": "Valence / urgency & reflex preemption interrupts"
-standard.intrashell -> isce."Current State"."Current Capabilities"."ISCL Reported Capabilities": "Publishes available drivers/servers"

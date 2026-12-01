@@ -207,24 +207,7 @@ Structural fields contain other fields, may them be marker fields or data fields
 and they are the ones that will be used by the user to describe and use their own
 dialects of the ISBF.
 
-#### {4.3.1} 4.3.1 Bitfields
-
-| **Section** | Subfield N | Subfield N+M |
-| :--------:  | :--------: | :----------: |
-| **Limbs**   |    Fixed   |     Fixed    |
-
-Bitfields contain a series of natural numbers of different bit sizes inside a
-fixed amount of limbs.
-
-Each of these natural numbers will be called a subfield, and they will contain
-different amounts of bits, which will be encoded in little-endian byte order,
-and placed from the least significant bit (LSB) of the first limb after the ID,
-to the most significant bit (MSB) of the last limb.
-
-The total size in limbs of a bitfield is calculated with the following formula:
-`limbs = 1 + ceil(sum(subfields) / 8)`.
-
-#### {4.3.2} 4.3.2 Objects
+#### {4.3.1} 4.3.2 Objects
 
 | **Section** |   ID   | Subfield N | Subfield N+M |
 | :--------:  | :----: | :--------: | :----------: |
@@ -240,7 +223,7 @@ but their ordering remain constant in the object, and the sum of it's sizes
 plus 1 becomes the total object size, which can be expressed as
 `limbs = 1 + sum(subfields)`.
 
-#### {4.3.3} 4.3.3 Variants
+#### {4.3.2} 4.3.3 Variants
 
 | **Section** |    Object A, B or C  |
 | :--------:  | :------------------: |
@@ -261,7 +244,7 @@ expression: `limbs = max(object size A, object size B, object size C)` or, in
 the case of nested variants:
 `limbs = max(variant size A, object size B, variant size C)`.
 
-#### {4.3.4} 4.3.4 Arrays
+#### {4.3.3} 4.3.4 Arrays
 
 | **Section** |   ID   |   Size   |    Objects or Variants    |
 | :--------:  | :----: | :------: | :-----------------------: |
@@ -293,14 +276,171 @@ each dialect so both can have the same without collision, but one way to model
 them is to have a hash table of dialect magic bytes, whose value is the
 reference to another hash table with its IDs and their semantic trees.
 
-### {5.1} 5.1 The dialect object and pool
+### {5.1} 5.1. The dialect object and definition pool
 
 To declare a new dialect of the ISBF, a `dialect` object is used, which is
-defined by the built in 
+defined by the built in `Definition` dialect. As the dialect is not defined in a
+separate file, but instead is built-in in the parser, this one must hardcode
+the parsing routines based on the following layouts and descriptions:
 
-## {6} 6. Main binary structure
+1. **`dialect` object layout**:
 
-## {7} 7. Textual representation (ISTF)
+| **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
+| :------: | :------: | :-----------: | :------------------------------------- |
+| 0        | 1        | 0x0001        | Dialect's object ID                    |
+| 1        | 2        | variable      | "Used Size" section of name container  |
+| 3        | 128      | variable      | UTF-8 string with the dialect's name   |
+| 131      | 1        | variable      | Major version of the dialect           |
+| 132      | 1        | 0x0002        | Definitions array's ID                 |
+| 133      | variable | variable      | Definition variant instances           |
+
+2. **`definitions array` layout**:
+
+| **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
+| :------: | :------: | :-----------: | :------------------------------------- |
+| 0        | 1        | 0x0002        | Definitions array's ID                 |
+| 1        | 2        | variable      | Definitions array's current size       |
+| 3        | variable | variable      | `definition` (0x0003) instances        |
+
+3. **`definition` (0x0003) variant allowed values**:
+
+|  **ID**  |   **Type**   |                              **Name**              |
+| :------: | :----------: | :------------------------------------------------- |
+| 0x0004   | Variant      | Atomic data field definitions                      |
+| 0x0005   | Variant      | Container data field definitions                   |
+| 0x0006   | Variant      | Structure field definitions                        |
+
+4. **`atomic data field definitions` (0x0004) variant allowed values**:
+
+|  **ID**  |   **Type**   |                              **Name**              |
+| :------: | :----------: | :------------------------------------------------- |
+| 0x0007   | Object       | Boolean                                            |
+| 0x0008   | variant      | Signed integers                                    |
+| 0x0009   | variant      | Unsigned integers                                  |
+| 0x000A   | variant      | Floating point numbers                             |
+| 0x000B   | Object       | Packed limb
+
+5. **`container data field definitions` (0x0005) variant allowed values**:
+
+|  **ID**  |   **Type**   |                              **Name**              |
+| :------: | :----------: | :------------------------------------------------- |
+| 0x000C   | variant      | Arbitrary length numbers                           |
+| 0x000D   | Object       | BLOB                                               |
+| 0x000E   | Object       | UTF-8                                              |
+
+6. **`structure field definition` (0x0006) variant allowed values**:
+
+|  **ID**  |   **Type**   |                              **Name**              |
+| :------: | :----------: | :------------------------------------------------- |
+| 0x000F   | Object       | `object`                                           |
+| 0x0010   | Object       | `comment`                                          |
+| 0x0011   | Object       | `variant`                                          |
+| 0x0012   | Object       | `array`                                            |
+
+7. **`boolean` (0x0007) value (atomic)**:
+
+| **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
+| :------: | :------: | :-----------: | :------------------------------------- |
+| 0        | 1        | 0x0007        | Boolean value               ID         |
+
+> Booleans can be direclty used to populate fields of other definitions by
+> referencing this ID (0x0007). An additional definition is not performed.
+
+8. **`signed integers` (0x0008) variant allowed values**:
+
+|  **ID**  |   **Type**   |                              **Name**              |
+| :------: | :----------: | :------------------------------------------------- |
+| 0x000C   | Object       | `int8`                                             |
+| 0x000D   | Object       | `int16`                                            |
+| 0x000E   | Object       | `int32`                                            |
+| 0x000F   | Object       | `int64`                                            |
+
+9. **`unsigned integers` (0x0009) variant allowed values**:
+
+|  **ID**  |   **Type**   |                              **Name**              |
+| :------: | :----------: | :------------------------------------------------- |
+| 0x0010   | Object       | `uint8`                                            |
+| 0x0011   | Object       | `uint16`                                           |
+| 0x0012   | Object       | `uint32`                                           |
+| 0x0013   | Object       | `uint64`                                           |
+
+10. **`floating point numbers` (0x000A) variant allowed values**:
+
+|  **ID**  |   **Type**   |                              **Name**              |
+| :------: | :----------: | :------------------------------------------------- |
+| 0x0014   | Object       | `float32`                                          |
+| 0x0015   | Object       | `float64`                                          |
+
+11. **`packed limb` (0x000B) Definition (object)**:
+
+| **Limb** | **Size** | **Hex Value**  |            **Semantic Value**         |
+| :------: | :------: | :------------: | :------------------------------------ |
+| 0        | 1        | 0x000B         | Packed limb definition ID             |
+| 1        | 1        | 0x0000 - x0003 | First half subdivision                |
+| 2        | 1        | 0x0000 - x0003 | Second half subdivision               |
+
+> A packet limb is essentially a precomputed bitfield where a limb it's split
+> in two halves, and said halves are split depending the selected case:
+>
+> 0. A full byte
+> 1. 2 nibbles
+> 2. 1 nibble and 4 bits
+> 3. 8 bits
+>
+> The biggest bitfield is placed before the smallest, in a LSB to MSB manner.
+> **The bitfields are little-endian enconded**
+
+12. **`arbitrary length numbers` (0x000C) variant allowed values**:
+
+|  **ID**  |   **Type**   |                              **Name**              |
+| :------: | :----------: | :------------------------------------------------- |
+| 0x0013   | Object       | `natural`                                          |
+| 0x0014   | Object       | `integer`                                          |
+
+13. **`blob` container definition (0x000D)**:
+
+| **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
+| :------: | :------: | :-----------: | :------------------------------------- |
+| 0        | 1        | 
+
+14. **`utf-8 string` container definition (0x000E)**:
+
+| **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
+| :------: | :------: | :-----------: | :------------------------------------- |
+
+15. **`object` structure definition (0x000F)**:
+
+| **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
+| :------: | :------: | :-----------: | :------------------------------------- |
+
+16. **`comment` structure declaration (0x0010)**:
+
+| **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
+| :------: | :------: | :-----------: | :------------------------------------- |
+
+17. **`variant` structure definition (0x0011)**:
+
+| **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
+| :------: | :------: | :-----------: | :------------------------------------- |
+
+18. **`array` structure definition (0x0012)**:
+
+| **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
+| :------: | :------: | :-----------: | :------------------------------------- |
+
+19. **`natural` container definition (0x0013)**:
+
+| **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
+| :------: | :------: | :-----------: | :------------------------------------- |
+
+20. **`integer` container definition (0x0014)**:
+
+| **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
+| :------: | :------: | :-----------: | :------------------------------------- |
+
+### {5.2} 5.2. Binary structure of a dialect
+
+## {5.3} 5.3. Textual representation (ISTF)
 
 To textually represent a ISBF dialect, the following form is used:
 
@@ -367,7 +507,57 @@ variant 9 "indecisive"
 array 10 "list of 197 limbs slots"
   type: 9
   size: 10 # limbs = 1 + (197 limbs * 10) = 1971
+object 11 "simple"
+  main: true
+  fields: [
+    10
+  ]
 ```
+
+To textually represent a ISBF message, the following form is used:
+
+```isft
+use <dialect's magic bytes>
+# use "<dialect's name>"
+# One could also just embed the dialect and skip using `use`
+<ID or name of a main object>
+  <literal value of field type>
+  <literal value of field type>
+  <ID or name of sub-object>
+    <literal value of field type>
+    <literal value of field type>
+```
+
+examples:
+
+```isft
+use "example dialect"
+"bloated" # or simply 7
+  5
+  100
+  "example string"
+  xFFxFFx00xFFxFF
+  xFFxFF
+```
+
+```isft
+use "example dialect"
+11
+  [
+    "lean"
+      x43x49
+    "lean"
+      x54x66x78x12
+    "bloated"
+      3
+      10
+      "string"
+      xFFxFFx00xFFxFF
+      xFFxFF
+  ]
+```
+
+## {6} 6. Main binary structure
 
 ## {8} 8. Examples
 
