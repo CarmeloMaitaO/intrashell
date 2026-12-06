@@ -28,50 +28,53 @@ vars: {
 }
 
 standard: {
-  label: "IntraShell Compatibility Layer\\n(ISCL)"
+  label: "IntraShell Compatibility Layer\n(ISCL)"
   intrashell: {
-    label: "Intrashell\\n(ABI & IPC Interface)"
+    label: "Intrashell\n(ABI & IPC Interface)"
     tooltip: "Single ABI entry point. Clients construct ISBF messages and send them through this interface; they never call standard library components directly. In ISMK mode this is a kernel-internal capability-checked dispatcher; in host mode it is a syscall shim."
+    "IPC, Capabilities, Concurrency (threading/async), Memory, Init"
   }
   std: {
     label: "Intrashell Standard Library"
     class: future
     tooltip: "Privileged servers in ISMK mode; user-space services in host mode. Always reached through the Intrashell interface via ISBF messages — never by direct call."
-    isps: {
+    pageStore: {
       label: "Page Store"
       class: future
       tooltip: "Storage abstraction: device + schema API over a block model (SQLite pages, Ext4 extents, Nim heap chunks). Usable for raw drives, files, and in-memory stores — both as filesystem and database."
     }
-    isds: {
+    hidServer: {
       label: "HID Server"
       class: future
-      tooltip: "Display -> Window API with nested inner displays. Handles audio and HID input per window; manages HID, display, and audio drivers."
+      tooltip: "Display -> Window API with nested inner displays (`iframe`). Handles audio and HID input per window; manages HID, display, and audio drivers."
     }
-    isns: {
+    busServer: {
       label: "Bus Device Server"
       class: future
       tooltip: "Device + Protocol + payload API. Acts as both proxy and server: relays outgoing messages and allows polling for incoming ones. Manages NIC and I2C/SPI/UART/GPIO drivers."
     }
-    ispm: {
-      label: "IntraShell Process Manager"
+    cryptoServer: {
+      label: "Cryptography Server"
       class: future
-      tooltip: "Threading, async processes, program execution, time handling, and memory allocation. In ISMK mode, also handles program creation and service management."
+      tooltip: "Cryptographic and compression suite."
     }
-    iscs: {
-      label: "IntraShell Cryptography Server"
+    logServer: {
+      label: "Logging and stats server"
       class: future
-      tooltip: "Cryptographic and compression suite. In ISMK mode, also provides user authentication."
+      tooltip: "Time handling and stats"
     }
-    isps -> iscs: "Uses"
-    isns -> iscs: "Uses"
-    ispm -> iscs: "Uses"
   }
   format: {
     label: "Binary Format\\n(ISBF)"
     tooltip: "16-bit aligned container. Every field is composed of 16-bit limbs. ISIR modules, all three ISED dialects, IPC messages, and Page Store on-disk structures are serialized into ISBF documents."
   }
-  std.isps -> format: "Uses as storage format"
   intrashell -> format: "Uses for message passing"
+  intrashell -> pageStore: "Spawns and lends resources"
+  intrashell -> hidServer: "Spawns and lends resources"
+  intrashell -> busServer: "Spawns and lends resources"
+  intrashell -> cryptoServer: "Spawns and lends resources"
+  intrashell -> logServer: "Spawns and lends resources"
+  std.pageStore -> format: "Uses as storage format"
 }
 
 api: {
@@ -235,9 +238,9 @@ isct: {
 }
 
 ismk: {
-  label: "IntraShell MicroKernel (ISMK)"
+  label: "IntraShell Hybrid Kernel (ISHK)"
   class: future
-  tooltip: "Deployment container. Configurable via compile-time flags as microkernel (servers as separate processes), unikernel (servers embedded in the kernel binary), or monolithic (mixed). The Intrashell ABI, ISBF wire format, and boot tiers are identical across all three deployments — only the transport mechanism changes."
+  tooltip: "Deployment container. Configurable via compile-time flags as an hybrid kernel (servers and IPC inside the kernel, drivers and processes containerized outside), unikernel (servers embedded in the kernel binary), or monolithic (mixed). The Intrashell ABI, ISBF wire format, and boot tiers are identical across all three deployments — only the transport mechanism changes."
 }
 # Language & Module ABI / Registry relationships
 language -> standard.format: "Understands"

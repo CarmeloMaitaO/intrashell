@@ -192,7 +192,7 @@ and every limb that composes them is used.
 
 | **Section** |  Used Size | Container |
 | :--------:  | :--------: | :-------: |
-| **Limbs**   |      2     |    Fixed  |
+| **Limbs**   |      1     |    Fixed  |
 
 Container data fields store BLOBs and text in a fixed amount of limbs, which
 may not be fully used, so in order to know how many limbs of the container
@@ -288,11 +288,11 @@ the parsing routines based on the following layouts and descriptions:
 | **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
 | :------: | :------: | :-----------: | :------------------------------------- |
 | 0        | 1        | 0x0001        | Dialect's object ID                    |
-| 1        | 2        | variable      | "Used Size" section of name container  |
-| 3        | 128      | variable      | UTF-8 string with the dialect's name   |
-| 131      | 1        | variable      | Major version of the dialect           |
-| 132      | 1        | 0x0002        | Definitions array's ID                 |
-| 133      | variable | variable      | Definition variant instances           |
+| 1        | 1        | variable      | "Used Size" section of name container  |
+| 2        | 128      | variable      | UTF-8 string with the dialect's name   |
+| 130      | 1        | variable      | Major version of the dialect           |
+| 131      | 1        | 0x0002        | Definitions array's ID                 |
+| 132      | variable | variable      | Definition variant instances           |
 
 2. **`definitions array` layout**:
 
@@ -376,8 +376,9 @@ the parsing routines based on the following layouts and descriptions:
 | **Limb** | **Size** | **Hex Value**  |            **Semantic Value**         |
 | :------: | :------: | :------------: | :------------------------------------ |
 | 0        | 1        | 0x000B         | Packed limb definition ID             |
-| 1        | 1        | 0x0000 - x0003 | First half subdivision                |
-| 2        | 1        | 0x0000 - x0003 | Second half subdivision               |
+| 1        | 1        | variable       | Packed limb dialect ID                |
+| 2        | 1        | 0x0000 - x0003 | First half subdivision                |
+| 3        | 1        | 0x0000 - x0003 | Second half subdivision               |
 
 > A packet limb is essentially a precomputed bitfield where a limb it's split
 > in two halves, and said halves are split depending the selected case:
@@ -399,48 +400,414 @@ the parsing routines based on the following layouts and descriptions:
 
 13. **`blob` container definition (0x000D)**:
 
-| **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
-| :------: | :------: | :-----------: | :------------------------------------- |
-| 0        | 1        | 
+| **Limb** | **Size** | **Hex Value**        |      **Semantic Value**         |
+| :------: | :------: | :------------------: | :------------------------------ |
+| 0        | 1        | 0x000D               | BLOB definition ID              |
+| 1        | 1        | variable             | BLOB dialect ID                 |
+| 2        | 1        | variable             | Size of the payload in limbs    |
+| 3        | 1        | variable             | Minimum size of the payload     |
+| 4        | 1        | variable             | Divisor of the size             |
+| 5        | 1        | 0x0000 - 0x0002      | Parity of the size              |
 
 14. **`utf-8 string` container definition (0x000E)**:
 
-| **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
-| :------: | :------: | :-----------: | :------------------------------------- |
+| **Limb** | **Size** | **Hex Value**        |        **Semantic Value**       |
+| :------: | :------: | :------------------: | :-----------------------------: |
+| 0        | 1        | 0x000E               | UTF-8 string definition ID      |
+| 1        | 1        | variable             | UTF-8 string dialect ID         |
+| 2        | 1        | variable             | Size of the payload in limbs    |
+| 3        | 1        | variable             | Minimum size of the payload     |
+| 4        | 1        | variable             | Divisor of the size             |
+| 5        | 1        | 0x0000 - 0x0002      | Parity of the size              |
+| 6        | 1        | 0x0016               | Array of allowed UTF-8 ranges ID|
+| 7        | 2        | variable             | Used size of the array          |
+| 9        | 40       | variable             | Ranges (10 pairs of `uint32`)   |
 
 15. **`object` structure definition (0x000F)**:
 
 | **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
 | :------: | :------: | :-----------: | :------------------------------------- |
+| 0        | 1        | 0x000F        | Object definition ID                   |
+| 1        | 1        | variable      | Object dialect ID                      |
+| 2        | 1        | 0x0017        | Array of fields (dialect IDs)          |
+| 3        | 2        | variable      | Used size of the array                 |
+| 5        | 10       | variable      | Dialects IDs (10 ID limbs)             |
 
 16. **`comment` structure declaration (0x0010)**:
 
 | **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
 | :------: | :------: | :-----------: | :------------------------------------- |
+| 0        | 1        | 0x0010        | Comment definition ID                  |
+| 1        | 1        | variable      | Comment dialect ID                     |
+| 2        | 1        | variable      | Dialect ID that is being commented     |
+| 3        | 1        | variable      | Comment number (used for ordering)     |
+| 4        | 1        | variable      | "Used Size" of the string container    |
+| 5        | 128      | variable      | UTF-8 string payload                   |
+
+> Use comment dialect ID `0x0001` for commenting the dialect.
+
+> Use comment number `0` for naming the specific dialect ID.
 
 17. **`variant` structure definition (0x0011)**:
 
 | **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
 | :------: | :------: | :-----------: | :------------------------------------- |
+| 0        | 1        | 0x0011        | Variant definition ID                  |
+| 1        | 1        | variable      | Variant dialect ID                     |
+| 2        | 1        | 0x0018        | Array of dialect IDs (objects/variants)|
+| 3        | 2        | variable      | "Used Size" of the array               |
+| 5        | 10       | variable      | Dialect IDs (10 limbs)
 
 18. **`array` structure definition (0x0012)**:
 
 | **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
 | :------: | :------: | :-----------: | :------------------------------------- |
+| 0        | 1        | 0x0012        | Array definition ID                    |
+| 1        | 1        | variable      | Array dialect ID                       |
+| 2        | 1        | variable      | Array type (object/variant dialect ID) |
+| 3        | 2        | variable      | Array size                             |
 
 19. **`natural` container definition (0x0013)**:
 
 | **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
 | :------: | :------: | :-----------: | :------------------------------------- |
+| 0        | 1        | 0x0013        | Natural definition ID                  |
+| 1        | 1        | variable      | Natural dialect ID                     |
+| 2        | 1        | variable      | Natural size in 4 limb increments      |
 
 20. **`integer` container definition (0x0014)**:
 
 | **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
 | :------: | :------: | :-----------: | :------------------------------------- |
+| 0        | 1        | 0x0013        | Integer definition ID                  |
+| 1        | 1        | variable      | Integer dialect ID                     |
+| 2        | 1        | variable      | Integer size in 4 limb increments      |
 
-### {5.2} 5.2. Binary structure of a dialect
+> Integers add 1 to their limb count given that they use a single limb before
+> the actual number to tell whether it is positive (`0`) or negative (`1`).
+
+21. **`int8` definition (0x000C)**:
+
+| **Limb** | **Size** | **Hex Value**   |            **Semantic Value**        |
+| :------: | :------: | :-----------:   | :----------------------------------- |
+| 0        | 1        | 0x000C          | `int8` definition ID                 |
+| 1        | 1        | 0x0000 - 0x00FF | Minimum value                        |
+| 2        | 1        | 0x0000 - 0x00FF | Maximum value                        |
+| 3        | 1        | 0x0000 - 0x0002 | Parity                               |
+| 4        | 1        | 0x0000 - 0x00FF | Divisor                              |
+
+> Parity:
+>
+> 0. Doesn't matter
+> 1. Odd
+> 2. Pair
+
+22. **`int16` definition (0x000D)**:
+
+| **Limb** | **Size** | **Hex Value**   |            **Semantic Value**        |
+| :------: | :------: | :-----------:   | :----------------------------------- |
+| 0        | 1        | 0x000D          | `int16` definition ID                |
+| 1        | 1        | 0x0000 - 0xFFFF | Minimum value                        |
+| 2        | 1        | 0x0000 - 0xFFFF | Maximum value                        |
+| 3        | 1        | 0x0000 - 0x0002 | Parity                               |
+| 4        | 1        | 0x0000 - 0xFFFF | Divisor                              |
+
+> Parity:
+>
+> 0. Doesn't matter
+> 1. Odd
+> 2. Pair
+
+23. **`int32` definition (0x000E)**:
+
+| **Limb** | **Size** | **Hex Value**   |            **Semantic Value**        |
+| :------: | :------: | :-----------:   | :----------------------------------- |
+| 0        | 1        | 0x000E          | `int32` definition ID                |
+| 1        | 2        | 0 - 2^32^       | Minimum value                        |
+| 3        | 2        | 0 - 2^32^       | Maximum value                        |
+| 5        | 1        | 0x0000 - 0x0002 | Parity                               |
+| 6        | 2        | 0 - 2^32^       | Divisor                              |
+
+> Parity:
+>
+> 0. Doesn't matter
+> 1. Odd
+> 2. Pair
+
+24. **`int64` definition (0x000F)**:
+
+| **Limb** | **Size** | **Hex Value**   |            **Semantic Value**        |
+| :------: | :------: | :-----------:   | :----------------------------------- |
+| 0        | 1        | 0x000F          | `int64` definition ID                |
+| 1        | 4        | 0 - 2^64^       | Minimum value                        |
+| 5        | 4        | 0 - 2^64^       | Maximum value                        |
+| 9        | 1        | 0x0000 - 0x0002 | Parity                               |
+| 10       | 4        | 0 - 2^64^       | Divisor                              |
+
+> Parity:
+>
+> 0. Doesn't matter
+> 1. Odd
+> 2. Pair
+
+25. **`uint8` definition (0x0010)**:
+
+| **Limb** | **Size** | **Hex Value**   |            **Semantic Value**        |
+| :------: | :------: | :-----------:   | :----------------------------------- |
+| 0        | 1        | 0x0010          | `uint8` definition ID                 |
+| 1        | 1        | 0x0000 - 0x00FF | Minimum value                        |
+| 2        | 1        | 0x0000 - 0x00FF | Maximum value                        |
+| 3        | 1        | 0x0000 - 0x0002 | Parity                               |
+| 4        | 1        | 0x0000 - 0x00FF | Divisor                              |
+
+> Parity:
+>
+> 0. Doesn't matter
+> 1. Odd
+> 2. Pair
+
+26. **`uint16` definition (0x0011)**:
+
+| **Limb** | **Size** | **Hex Value**   |            **Semantic Value**        |
+| :------: | :------: | :-----------:   | :----------------------------------- |
+| 0        | 1        | 0x0011          | `uint16` definition ID                |
+| 1        | 1        | 0x0000 - 0xFFFF | Minimum value                        |
+| 2        | 1        | 0x0000 - 0xFFFF | Maximum value                        |
+| 3        | 1        | 0x0000 - 0x0002 | Parity                               |
+| 4        | 1        | 0x0000 - 0xFFFF | Divisor                              |
+
+> Parity:
+>
+> 0. Doesn't matter
+> 1. Odd
+> 2. Pair
+
+27. **`uint32` definition (0x0012)**:
+
+| **Limb** | **Size** | **Hex Value**   |            **Semantic Value**        |
+| :------: | :------: | :-----------:   | :----------------------------------- |
+| 0        | 1        | 0x0012          | `uint32` definition ID                |
+| 1        | 4        | 0 - 2^32^       | Minimum value                        |
+| 5        | 4        | 0 - 2^32^       | Maximum value                        |
+| 9        | 1        | 0x0000 - 0x0002 | Parity                               |
+| 10       | 4        | 0 - 2^32^       | Divisor                              |
+
+> Parity:
+>
+> 0. Doesn't matter
+> 1. Odd
+> 2. Pair
+
+28. **`uint64` definition (0x0013)**:
+
+| **Limb** | **Size** | **Hex Value**   |            **Semantic Value**        |
+| :------: | :------: | :-----------:   | :----------------------------------- |
+| 0        | 1        | 0x0013          | `uint64` definition ID                |
+| 1        | 4        | 0 - 2^64^       | Minimum value                        |
+| 5        | 4        | 0 - 2^64^       | Maximum value                        |
+| 9        | 1        | 0x0000 - 0x0002 | Parity                               |
+| 10       | 4        | 0 - 2^64^       | Divisor                              |
+
+> Parity:
+>
+> 0. Doesn't matter
+> 1. Odd
+> 2. Pair
+
+29. **`float32` definition (0x0014)**:
+
+| **Limb** | **Size** | **Hex Value**   |            **Semantic Value**        |
+| :------: | :------: | :-----------:   | :----------------------------------- |
+| 0        | 1        | 0x0014          | `uint32` definition ID                |
+| 1        | 2        | 0 - 2^32^       | Minimum value                        |
+| 3        | 2        | 0 - 2^32^       | Maximum value                        |
+| 5        | 1        | 0x0000 - 0x0002 | Parity                               |
+| 6        | 2        | 0 - 2^32^       | Divisor                              |
+
+> Parity:
+>
+> 0. Doesn't matter
+> 1. Odd
+> 2. Pair
+
+30. **`float64` definition (0x0015)**:
+
+| **Limb** | **Size** | **Hex Value**   |            **Semantic Value**        |
+| :------: | :------: | :-----------:   | :----------------------------------- |
+| 0        | 1        | 0x0015          | `uint64` definition ID                |
+| 1        | 4        | 0 - 2^64^       | Minimum value                        |
+| 5        | 4        | 0 - 2^64^       | Maximum value                        |
+| 9        | 1        | 0x0000 - 0x0002 | Parity                               |
+| 10       | 1        | 0 - 2^64^       | Divisor                              |
+
+> Parity:
+>
+> 0. Doesn't matter
+> 1. Odd
+> 2. Pair
+
+### {5.2} 5.2. Binary structure of a dialect implementation
+
+1. **`boolean` implementation**:
+
+| **Limb** | **Size** |  **Hex Value**  |            **Semantic Value**        |
+| :------: | :------: | :-------------: | :----------------------------------- |
+| 0        | 1        | 0x0000 - 0x0001 | Boolean value (`0` false, `1` true)  |
+
+2. **`blob` implementation**:
+
+| **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
+| :------: | :------: | :-----------: | :------------------------------------- |
+| 0        | 1        | variable      | Size of the BLOB                       |
+| 1        | variable | variable      | BLOB payload                           |
+
+3. **`utf-8 string` implementation**:
+
+| **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
+| :------: | :------: | :-----------: | :------------------------------------- |
+| 0        | 1        | variable      | Size of the UTF-8 string               |
+| 1        | variable | variable      | UTF-8 string payload                   |
+
+4. **`object` implementation**:
+
+| **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
+| :------: | :------: | :-----------: | :------------------------------------- |
+| 0        | 1        | variable      | Object dialect ID                      |
+| 1        | variable | variable      | Object's fields                        |
+
+5. **`variant` implementation**:
+
+| **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
+| :------: | :------: | :-----------: | :------------------------------------- |
+| 0        | 1        | variable      | Allowed dialect ID                     |
+
+6. **`array` implementation**:
+
+| **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
+| :------: | :------: | :-----------: | :------------------------------------- |
+| 0        | 1        | variable      | Array dialect ID                       |
+| 1        | 2        | variable      | Array used sized                       |
+| 3        | variable | variable      | Array slots                            |
+
+7. **`natural` implementation**:
+
+| **Limb** | **Size** | **Hex Value** |            **Semantic Value**          |
+| :------: | :------: | :-----------: | :------------------------------------- |
+| 0        | 1        | variable      | Size of the `natural` container        |
+| 1        | variable | variable      | Natural number                         |
+
+8. **`integer` implementation**:
+
+| **Limb** | **Size** |  **Hex Value**  |            **Semantic Value**        |
+| :------: | :------: | :-------------: | :----------------------------------- |
+| 0        | 1        | variable        | Size of the `integer` container      |
+| 1        | 1        | 0x0000 - 0x0001 | Sign of the integer number           |
+| 2        | variable | variable        | Integer number                       |
+
+9. **`int8` implementation**:
+
+| **Limb** | **Size** |  **Hex Value**  |            **Semantic Value**        |
+| :------: | :------: | :-------------: | :----------------------------------- |
+| 0        | 1        | variable        | `int8` value                         |
+
+10. **`int16` implementation**:
+
+| **Limb** | **Size** |  **Hex Value**  |            **Semantic Value**        |
+| :------: | :------: | :-------------: | :----------------------------------- |
+| 0        | 1        | variable        | `int16` value                        |
+
+11. **`int32` implementation**:
+
+| **Limb** | **Size** |  **Hex Value**  |            **Semantic Value**        |
+| :------: | :------: | :-------------: | :----------------------------------- |
+| 0        | 2        | variable        | `int32` value                        |
+
+12. **`int64` implementation**:
+
+| **Limb** | **Size** |  **Hex Value**  |            **Semantic Value**        |
+| :------: | :------: | :-------------: | :----------------------------------- |
+| 0        | 4        | variable        | `int64` value                        |
+
+13. **`uint8` implementation**:
+
+| **Limb** | **Size** |  **Hex Value**  |            **Semantic Value**        |
+| :------: | :------: | :-------------: | :----------------------------------- |
+| 0        | 1        | variable        | `uint8` value                        |
+
+14. **`uint16` implementation**:
+
+| **Limb** | **Size** |  **Hex Value**  |            **Semantic Value**        |
+| :------: | :------: | :-------------: | :----------------------------------- |
+| 0        | 1        | variable        | `uint16` value                       |
+
+15. **`uint32` implementation**:
+
+| **Limb** | **Size** |  **Hex Value**  |            **Semantic Value**        |
+| :------: | :------: | :-------------: | :----------------------------------- |
+| 0        | 2        | variable        | `uint32` value                       |
+
+16. **`uint64` implementation**:
+
+| **Limb** | **Size** |  **Hex Value**  |            **Semantic Value**        |
+| :------: | :------: | :-------------: | :----------------------------------- |
+| 0        | 4        | variable        | `uint64` value                       |
+
+17. **`float32` implementation**:
+
+| **Limb** | **Size** |  **Hex Value**  |            **Semantic Value**        |
+| :------: | :------: | :-------------: | :----------------------------------- |
+| 0        | 2        | variable        | `float32` value                      |
+
+18. **`float64` implementation**:
+
+| **Limb** | **Size** |  **Hex Value**  |            **Semantic Value**        |
+| :------: | :------: | :-------------: | :----------------------------------- |
+| 0        | 4        | variable        | `float64` value                      |
 
 ## {5.3} 5.3. Textual representation (ISTF)
+
+```ebnf
+(* Lexical Tokens *)
+newline       = "\n" ;
+INDENT        = ? lexer emits this when indentation increases by 2 spaces ? ;
+DEDENT        = ? lexer emits this when indentation decreases by 2 spaces ? ;
+hexChar       = digit | "A" | "B" | "C" | "D" | "E" | "F" | "a" | "b" | "c" | "d" | "e" | "f" ;
+letter        = "A".."Z" | "a".."z" ;
+anyChar       = ? any character except newline ? ;
+
+(* Literals *)
+id            = digit, {digit} | "0x", hexChar, {hexChar} ;
+hexByte       = "x", hexChar, hexChar ; (* exactly 2 hex chars, e.g., xFF *)
+hexPayload    = hexByte, {hexByte} ;     (* multiple bytes, e.g., xFFx00 *)
+string        = '"', { anyChar - '"' | "\"" }, '"' ;
+boolean       = "true" | "false" ;
+literal       = string | id | hexPayload | boolean ;
+comment       = "#", { anyChar } ;
+
+(* Structural Classes - These are the ONLY valid keywords *)
+class         = "int8" | "int16" | "int32" | "int64"
+              | "uint8" | "uint16" | "uint32" | "uint64"
+              | "float32" | "float64" | "natural" | "integer"
+              | "string" | "blob" | "bitfield" | "object"
+              | "variant" | "array" | "comment" ;
+
+property      = letter, {letter}, ":", whitespace, (literal | list) ;
+list          = "[", newline, INDENT, {element, newline}, DEDENT, "]" ;
+element       = literal | instance ;
+
+(* Dialect File Grammar *)
+header        = "name", ":", whitespace, string, newline, 
+                "version", ":", whitespace, id, newline ;
+definition    = class, whitespace, id, [whitespace, string], newline, 
+                INDENT, {property, newline}, DEDENT ;
+dialect_file  = header, {comment | newline | definition} ;
+
+(* Message File Grammar *)
+dialect_ref   = string | hexPayload ; (* Must be a 8-byte hex or a name string *)
+instance      = id | string ;
+message_file  = "use", whitespace, dialect_ref, newline, newline,
+                instance, newline, INDENT, {element, newline}, DEDENT ;
+```
 
 To textually represent a ISBF dialect, the following form is used:
 
@@ -635,165 +1002,6 @@ Because of this placement rule, if a `dialect` object is present in a
 message, its ID (`0x0001`) is guaranteed to appear in either the **first** or
 **second** limb of the data section and can be read directly from there.
 
-
-## 6. The `Definition` pool
-
-ISBF has no separate built-in types section or dialect-sharing dialect.
-Instead, the **`Definition` pool** (`0x0002`–`0x0016`, plus shared constant
-IDs) defines the comment object, structural definition objects, and built-in
-constraint objects used inside a `dialect` object (`0x0001`).
-
-### 6.1 Comment, structural definitions, and constraint objects
-
-- **`0x0002` — Comment object**: built-in object with three fields (IDs
-  omitted inside the object):
-  1. `target_id` (`uint16`, 1 limb): `0x0000` (unattached/general comment),
-     `0x0001` (targets the `dialect` object itself), or `0x0002`–`0xFFFD`
-     (targets a definition in the dialect's `Dialect` pool).
-  2. `kind` (`uint8`, 1 limb, lower byte): `0x00` (description/documentation),
-     `0x01` (name of the target). If `target_id = 0x0001` and `kind = 0x01`,
-     the parser MUST reject the message with a hard error (`0x08` if
-     embedded, `0x0B` if standalone/pre-shared), because the dialect name is
-     declared directly in the `dialect` object (`0x0001`)[span_10](start_span)[span_10](end_span).
-  3. Text container (`int64` limb-size + fixed **128-limb** text slot).
-- **`0x0003` — Object definition**: declares `type_id` (`0x0002`–`0xFFFD` in
-  the `Dialect` pool), `is_main` (`uint16` boolean: `0x0000` = false,
-  `0x0001` = true), `field_count` (`uint16`, `1`–`10`), and a fixed-size
-  array of **10** member field variant slots (referencing constraint objects
-  or structural type IDs in the `Dialect` pool; unused slots zero-padded).
-- **`0x0004` — Bitfield definition**: declares `type_id` (`0x0002`–`0xFFFD`
-  in the `Dialect` pool), `subfield_count` (`uint16`, `1`–`16`), and a
-  fixed-size array of **16** subfield width slots (`1`–`15` bits each; unused
-  slots zero-padded). Limb count is `ceil(sum(active widths) / 16)`.
-- **`0x0005` — Variant definition**: declares `type_id` (`0x0002`–`0xFFFD`
-  in the `Dialect` pool), `option_count` (`uint16`, `1`–`10`), and a
-  fixed-size array of **10** allowed **Object** (or composed **Variant**)
-  type IDs (`0x0002`–`0xFFFD` in the `Dialect` pool; unused slots
-  zero-padded).
-- **`0x0006` — Array definition**: declares `type_id` (`0x0002`–`0xFFFD` in
-  the `Dialect` pool), `max_elements` (`uint64`), and a single
-  `element_type_id` (`0x0002`–`0xFFFD` in the `Dialect` pool) resolving to an
-  **Object** or **Variant** definition.
-
-Constraints are treated as built-in objects. Every constraint definition
-starts with a `type_id` field (`uint16`, `0x0002`–`0xFFFD` in the `Dialect`
-pool) immediately after its definition ID (`0x0007`–`0x0016` in the
-`Definition` pool):
-
-- **`0x0007` — `uint8` constraint**: `type_id`, `min` (`uint8`), `max`
-  (`uint8`), `parity` (`uint16`: 0=any, 1=even, 2=odd), `multiple_of`
-  (`uint8`; 0=none).
-- **`0x0008` — `uint16` constraint**: `type_id`, `min` (`uint16`), `max`
-  (`uint16`), `parity` (`uint16`), `multiple_of` (`uint16`; 0=none).
-- **`0x0009` — `uint32` constraint**: `type_id`, `min` (`uint32`), `max`
-  (`uint32`), `parity` (`uint16`), `multiple_of` (`uint32`; 0=none).
-- **`0x000A` — `uint64` constraint**: `type_id`, `min` (`uint64`), `max`
-  (`uint64`), `parity` (`uint16`), `multiple_of` (`uint64`; 0=none).
-- **`0x000B` — `int8` constraint**: `type_id`, `min` (`int8`), `max`
-  (`int8`), `parity` (`uint16`), `multiple_of` (`int8`; 0=none).
-- **`0x000C` — `int16` constraint**: `type_id`, `min` (`int16`), `max`
-  (`int16`), `parity` (`uint16`), `multiple_of` (`int16`; 0=none).
-- **`0x000D` — `int32` constraint**: `type_id`, `min` (`int32`), `max`
-  (`int32`), `parity` (`uint16`), `multiple_of` (`int32`; 0=none).
-- **`0x000E` — `int64` constraint**: `type_id`, `min` (`int64`), `max`
-  (`int64`), `parity` (`uint16`), `multiple_of` (`int64`; 0=none).
-- **`0x000F` — `float32` constraint**: `type_id`, `min` (`float32`), `max`
-  (`float32`).
-- **`0x0010` — `float64` constraint**: `type_id`, `min` (`float64`), `max`
-  (`float64`).
-- **`0x0011` — Natural constraint (fixed limb count)**: `type_id`,
-  `limb_count` (`uint16`), `min_pow10` (`uint16`), `parity` (`uint16`).
-- **`0x0012` — Integer constraint (fixed limb count)**: `type_id`,
-  `limb_count` (`uint16`), `min_pow10` (`uint16`), `parity` (`uint16`).
-- **`0x0013` — Rational constraint (fixed limb counts)**: `type_id`,
-  `num_limbs` (`uint16`), `den_limbs` (`uint16`), `min_pow10` (`uint16`),
-  `parity` (`uint16`), `must_be_reduced` (`uint16`: 0 or 1).
-- **`0x0014` — BLOB constraint**: `type_id`, `min_limbs` (`uint64`),
-  `max_limbs` (`uint64`, **required**; sets the fixed limb count of the
-  container's value slot alongside its 4-limb `int64` `Size` prefix).
-- **`0x0015` — UTF-8 string constraint**: `type_id`, `min_limbs` (`uint64`),
-  `max_limbs` (`uint64`, **required**; sets the fixed limb count of the
-  container's value slot alongside its 4-limb `int64` `Size` prefix),
-  `range_count` (`uint16`, `0`–`10`; `0` means all valid Unicode scalar
-  values are allowed), and up to **10** `{start: uint32, end: uint32}`
-  ranges.
-- **`0x0016` — Boolean constraint**: `type_id` only. No further constraint
-  fields exist; a boolean is strictly a `0x0000` or `0x0001` limb.
-
-## 7. The `dialect` object (`0x0001`)
-
-There is no separate built-in dialect just for sharing dialects. Instead, the
-header identifies which dialect is being read, and finding a `dialect` object
-(`0x0001`) as the main object (or as the first field of a main object)
-indicates the dialect definition for that dialect.
-
-### 7.1 Structure and placement of the `dialect` object (`0x0001`)
-
-A `dialect` object (`0x0001`, `is_main = true`) contains:
-1. Object ID limb `0x0001`.
-2. Dialect name container (Data class; ID omitted inside the object): 4-limb
-   `int64` `Size` + fixed **128-limb** text slot (`132` limbs total), whose
-   SHA-256 first 8 bytes MUST match the header's Dialect MB.
-3. Dialect version (`uint16`, Data class; ID omitted inside the object), which
-   MUST match the header's Dialect version.
-4. Definitions array (Structural class; ID carried), containing structural
-   definitions (`0x0003`–`0x0006`), comment objects (`0x0002`, with
-   `target_id != 0x0001` or `kind != 0x01`), and constraint objects
-   (`0x0007`–`0x0016`), each starting with its `type_id` (`0x0002`–`0xFFFD`)
-   immediately after its definition ID to assign its ID in the dialect's
-   `Dialect` pool.
-
-A `dialect` object (`0x0001`) may appear **only** as the main object itself
-(limb 0 of the data section) or as the **first field** of a main object (limb
-1 of the data section), guaranteeing it is in the first or second limb of the
-data section.
-
-### 7.2 Worked example (`io.intrashell.example.person`)
-
-Consider a dialect named `io.intrashell.example.person` (version `1`)
-defining a main `Person` object (`type_id = 0x0100`, `is_main = true`) with
-two fields:
-- `name`: UTF-8 string constraint (`0x0015`, `type_id = 0x0101`),
-  `min_limbs = 0`, `max_limbs = 32` (fixed 32-limb value slot + 4-limb
-  `int64` `Size`), `range_count = 0`.
-- `age`: `uint8` constraint (`0x0007`, `type_id = 0x0102`), `min = 0`
-  (`uint8`), `max = 255` (`uint8`), `parity = 0`, `multiple_of = 0`
-  (`uint8`).
-
-Element limb sizes in the definitions array:
-- `0x0015` UTF-8 string constraint (`0x0101`): `1 + 1 + 4 + 4 + 1 + 40 = 51` limbs.
-- `0x0007` `uint8` constraint (`0x0102`): `1 + 1 + 1 + 1 + 1 + 1 = 6` limbs.
-- `0x0003` Object definition (`0x0100`): `1 + 1 + 1 + 1 + 10 = 14` limbs.
-- `0x0002` Comment object (`target_id = 0x0100`, `kind = 0x00`): `1 + 1 + 1 + 4 + 128 = 135` limbs.
-
-The largest element is **135 limbs**, so each slot in this definitions array
-is sized to **135 limbs** (zero-padded).
-
-Inside the `dialect` object (`0x0001`):
-1. The **Header** (16 bytes) has magic `['I','S','B','F']`, ISBF version `1`,
-   Dialect MB `SHA-256("io.intrashell.example.person")[0..8]`, and Dialect
-   version `1`.
-2. The **Data section** begins with `0x0001` (`dialect` object ID), followed
-   by the dialect name container (`Size = +14`, 128-limb slot containing
-   `io.intrashell.example.person`, no ID limb), version `1` (`uint16`, no ID
-   limb), and the definitions array (with its ID limb; 135-limb slots)
-   containing:
-   - Constraint definition `0x0015` followed immediately by
-     `type_id = 0x0101` (`51` limbs, padded to `135` limbs).
-   - Constraint definition `0x0007` followed immediately by
-     `type_id = 0x0102` (`6` limbs, padded to `135` limbs).
-   - Object definition `0x0003` followed immediately by `type_id = 0x0100`
-     (`is_main = true`, `field_count = 2`, 10-slot member array referencing
-     `0x0101` and `0x0102`; `14` limbs, padded to `135` limbs).
-   - Optional Comment object `0x0002` with `target_id = 0x0100` and
-     `kind = 0x00` (description), `Size`, and 128-limb text slot (`135`
-     limbs).
-3. The message ends with `0xFFFF`.
-
-A `Person` message under this dialect begins with its 16-byte header,
-followed in the data section by `0x0100` (`Person` object ID), `name`
-(`int64` limb-size + fixed `32`-limb slot, no ID limb), `age` (`uint8` value
-in 1 limb, no ID limb), and `0xFFFF`.
 
 ## 8. Error handling and trace events
 
