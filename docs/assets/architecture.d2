@@ -1,0 +1,73 @@
+classes: {
+  dynlib: {
+    style: {
+      stroke-width: 6
+      stroke: black
+    }
+  }
+  future: {
+    style: {
+      stroke-dash: 6
+    }
+  }
+}
+
+vars: {
+  d2-legend: {
+    present: {
+      label: "Present in the current release"
+    }
+    future: {
+      label: "Planned for a future release"
+      class: future
+    }
+    dynlib: {
+      label: "Is a single compilation artifact"
+      class: dynlib
+    }
+  }
+}
+intrashell: {
+  label: "Intrashell"
+  class: dynlib
+  intrashell: {
+    label: "Intrashell\n(Interface)"
+    modules: {
+      label: "Module loader"
+    }
+  }
+  format: {
+    label: "Binary Format\n(ISBF)"
+    tooltip: "Binary, 16-bit aligned, zero-copy metaformat"
+  }
+  resources: {
+    label: "Resources API"
+    concurrency: {
+      label: "Concurrency"
+      class: future
+    }
+    memory: {
+      label: "Memory"
+    }
+    time: {
+      label: "Time handling"
+    }
+  }
+  utility: {
+    label: "Utility API"
+    crypto: {
+      label: "Cryptography"
+      class: future
+    }
+    compression: {
+      label: "Compression"
+      class: future
+    }
+    math: {
+      label: "Arbitrary Length Numbers\n&\n Math"
+    }
+  }
+  intrashell -> format: "Uses for message passing"
+  resources.concurrency -> format: "Uses for message passing"
+  utility -> format: "Provides support for its features"
+}
